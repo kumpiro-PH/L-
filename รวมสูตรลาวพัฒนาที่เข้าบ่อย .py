@@ -450,12 +450,17 @@ with tab_backtest:
     else:
         stats_top6 = Counter()
         stats_top4 = Counter()
-        rows = []
+        all_records = []
 
         for i in range(len(draws) - 1):
             b = draws[i][0]
             act = get_lao_4d(draws[i + 1][1])
             sub = draws[: i + 1]
+
+            p_delta = str(formula_historical_delta(b, sub)).zfill(4)
+            p_shift1 = str(formula_shift1(b)).zfill(4)
+            p_f8 = str(formula8(b)).zfill(4)
+            p_rot = str(formula_rotation(b)).zfill(4)
             ens = formula_dual_core_ensemble(b, sub)
             t6, t4 = compute_strategy_sets(b, sub)
 
@@ -464,19 +469,27 @@ with tab_backtest:
             stats_top6[hit_6] += 1
             stats_top4[hit_4] += 1
 
-            rows.append({
-                "งวดที่": i + 1,
-                "Base": b,
-                "ออกจริง": act,
-                "Ensemble 4D": ens["unified_4d"],
-                "สถานะ Ensemble": check_flexible_status(ens["unified_4d"], act),
-                "Strategy Top 6": t6,
-                "ผลวิน Top 6": hit_6,
-                "Reverse 4": t4,
-                "ผลเน้น Rev 4": hit_4,
+            all_records.append({
+                "draw_no": i + 1,
+                "base": b,
+                "actual": act,
+                "shift1": p_shift1,
+                "st_shift1": check_flexible_status(p_shift1, act),
+                "delta": p_delta,
+                "st_delta": check_flexible_status(p_delta, act),
+                "f8": p_f8,
+                "st_f8": check_flexible_status(p_f8, act),
+                "rot": p_rot,
+                "st_rot": check_flexible_status(p_rot, act),
+                "ens_4d": ens["unified_4d"],
+                "st_ens": check_flexible_status(ens["unified_4d"], act),
+                "top6": t6,
+                "hit_6": hit_6,
+                "top4": t4,
+                "hit_4": hit_4,
             })
 
-        total_tests = len(draws) - 1
+        total_tests = len(all_records)
         st.markdown(f"#### 📊 สรุปผล Strategy Backtest (จากทั้งหมด {total_tests} งวด)")
         s1, s2, s3, s4 = st.columns(4)
         s1.metric("Top 6 เข้า 4D", f"{stats_top6['4D']} งวด")
@@ -484,7 +497,59 @@ with tab_backtest:
         s3.metric("Top 6 เข้า 2D", f"{stats_top6['2D']} งวด")
         s4.metric("Reverse 4 เข้า (4D/3D/2D)", f"{stats_top4['4D']}/{stats_top4['3D']}/{stats_top4['2D']}")
 
-        st.dataframe(rows, use_container_width=True)
+        st.divider()
+
+        col_order, col_limit = st.columns([2, 2])
+        with col_order:
+            sort_order = st.selectbox(
+                "เรียงลำดับงวด",
+                ["ล่าสุดขึ้นก่อน", "เก่าสุดขึ้นก่อน"],
+                index=0,
+            )
+        with col_limit:
+            show_count = st.selectbox(
+                "จำนวนงวดที่แสดง",
+                [10, 20, 50, total_tests],
+                index=0 if total_tests >= 10 else 3,
+            )
+
+        view_records = list(reversed(all_records)) if sort_order == "ล่าสุดขึ้นก่อน" else all_records
+        view_records = view_records[:show_count]
+
+        st.markdown("""
+        <style>
+        .bt-card {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.92rem;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            color: #1e3a8a;
+        }
+        .bt-head {
+            font-weight: 700;
+            color: #1d4ed8;
+            border-bottom: 1px solid #93c5fd;
+            padding-bottom: 0.25rem;
+            margin-bottom: 0.35rem;
+        }
+        </style>
+        """, unsafe_allow_html=True)
+
+        for r in view_records:
+            card_html = (
+                f'<div class="bt-card">'
+                f'<div class="bt-head">📌 งวดที่ {r["draw_no"]} | เลขฐาน: {r["base"]} ➔ ออกจริง: {r["actual"]}</div>'
+                f'• Shift +1                  ➔ ทาย: {r["shift1"]} | สถานะ: {r["st_shift1"]}\n'
+                f'• Historical Delta          ➔ ทาย: {r["delta"]} | สถานะ: {r["st_delta"]}\n'
+                f'• Formula 8 (3D Catalyst) ➔ ทาย: {r["f8"]} | สถานะ: {r["st_f8"]}\n'
+                f'• Rotation                  ➔ ทาย: {r["rot"]} | สถานะ: {r["st_rot"]}\n'
+                f'⭐ [Ensemble ชุดเด่น]        ➔ ทาย: {r["ens_4d"]} | สถานะ: {r["st_ens"]}\n'
+                f'🔥 [Strategy Top 6]           ➔ วิน: {r["top6"]} | ผลวิน: {r["hit_6"]}\n'
+                f'🔥 [Strategy Reverse 4]       ➔ เน้น: {r["top4"]} | ผลเน้น: {r["hit_4"]}'
+                f'</div>'
+            )
+            with st.container(border=True):
+                st.markdown(card_html, unsafe_allow_html=True)
 
 with tab_history:
     st.download_button(
