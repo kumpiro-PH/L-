@@ -7,7 +7,7 @@ import streamlit as st
 VERSION = "5.3 Streamlit Edition"
 HISTORY_FILE = "history_lao.csv"
 
-st.set_page_config(page_title="LAO AI Professional", layout="wide")
+st.set_page_config(page_title="LAO AI Professional", layout="centered")
 
 
 # ============================================================
@@ -227,34 +227,38 @@ with tab_pred:
         res = formula_dual_core_ensemble(base, draws)
         top6_set, top4_set = compute_strategy_sets(base, draws)
 
-        st.markdown("### 🎯 DUAL-CORE PREDICTION + 3D CATALYST (Top-Down)")
-        st.markdown(f"📌 **Base ล่าสุด :** `{base}`")
-        st.divider()
+        with st.container(border=True):
+            st.markdown("### 🎯 DUAL-CORE PREDICTION")
+            st.caption("3D CATALYST EDITION (Top-Down)")
+            st.info(f"📌 **Base ล่าสุด :** `{base}`")
 
-        st.markdown("#### ⭐ 1. เลือกชุด 4D โดยตรงจากสูตรหลัก:")
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Historical Delta", res["p_delta"])
-        c2.metric("Shift +1", res["p_shift1"])
-        c3.metric("🚀 3D Catalyst (F8)", res["p_f8"])
-        c4.metric("Rotation", res["p_rot"])
+            st.markdown("#### ⭐ 1. ชุด 4D โดยตรงจากสูตรหลัก")
+            with st.container(border=True):
+                st.markdown(f"""
+- **Historical Delta** ➔ `{res['p_delta']}`
+- **Shift +1** ➔ `{res['p_shift1']}`
+- **🚀 3D Catalyst (F8)** ➔ `{res['p_f8']}`
+- **Rotation** ➔ `{res['p_rot']}`
+                """)
 
-        st.markdown("#### 🎯 2. เจาะชุด 3D โดยตรงจากแต่ละสูตร (เน้น 3D Catalyst เป็นหลัก):")
-        st.code(" / ".join(res["core_3d"]), language=None)
+            st.markdown("#### 🎯 2. เจาะชุด 3D (เน้น 3D Catalyst)")
+            st.code(" / ".join(res["core_3d"]), language=None)
 
-        st.markdown("#### 🎯 3. เจาะชุด 2D โดยตรงจากแต่ละสูตร (ตรง/กลับ):")
-        st.code(" / ".join(res["core_2d"]), language=None)
+            st.markdown("#### 🎯 3. เจาะชุด 2D (ตรง / กลับ)")
+            st.code(" / ".join(res["core_2d"]), language=None)
 
-        st.divider()
-        st.markdown("#### 🔥 4. รวมเป็น Ensemble ชุดเดียว (ผสานความถี่ร่วมกับ Formula 8):")
-        e1, e2, e3 = st.columns(3)
-        e1.metric("4D ตรง/โต๊ด", res["unified_4d"])
-        e2.metric("3D ตัวท้าย", res["unified_3d"])
-        e3.metric("2D ตัวท้าย", f"{res['unified_2d']} (กลับ: {res['unified_rev2']})")
+            st.markdown("#### 🔥 4. รวม Ensemble ชุดเดียว")
+            with st.container(border=True):
+                st.markdown(f"""
+- **4D ตรง/โต๊ด :** `{res['unified_4d']}`
+- **3D ตัวท้าย :** `{res['unified_3d']}`
+- **2D ตัวท้าย :** `{res['unified_2d']}` (กลับ: `{res['unified_rev2']}`)
+                """)
 
-        st.success(
-            f"🔥 **[Strategy Top 6]** วิน: **`{top6_set}`**  \u00A0|\u00A0  "
-            f"🔥 **[Strategy Reverse 4]** เน้น: **`{top4_set}`**"
-        )
+            st.success(
+                f"🔥 **[Strategy Top 6]** วิน: **`{top6_set}`**\n\n"
+                f"🔥 **[Strategy Reverse 4]** เน้น: **`{top4_set}`**"
+            )
 
 with tab_backtest:
     if len(draws) < 2:
