@@ -513,44 +513,125 @@ with tab_backtest:
                 index=0 if total_tests >= 10 else 3,
             )
 
-        view_records = list(reversed(all_records)) if sort_order == "ล่าสุดขึ้นก่อน" else all_records
+view_records = list(reversed(all_records)) if sort_order == "ล่าสุดขึ้นก่อน" else all_records
         view_records = view_records[:show_count]
 
         st.markdown("""
         <style>
-        .bt-card {
+        .bt-box {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.92rem;
-            line-height: 1.5;
-            white-space: pre-wrap;
+            font-size: 0.94rem;
+            line-height: 1.45;
             color: #1e3a8a;
         }
         .bt-head {
             font-weight: 700;
             color: #1d4ed8;
-            border-bottom: 1px solid #93c5fd;
-            padding-bottom: 0.25rem;
+            border-bottom: 1px solid #bfdbfe;
+            padding-bottom: 0.3rem;
             margin-bottom: 0.35rem;
+        }
+        .bt-row {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 0.45rem;
+            padding: 0.14rem 0;
+        }
+        .bt-label {
+            width: 17.5rem;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .bt-arrow {
+            width: 1.2rem;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .bt-pred {
+            min-width: 9.8rem;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+        .bt-num {
+            font-weight: 700;
+            background: #eff6ff;
+            border: 1px solid #dbeafe;
+            border-radius: 4px;
+            padding: 0.02rem 0.38rem;
+            letter-spacing: 0.04em;
+        }
+        .bt-sep {
+            color: #93c5fd;
+            flex-shrink: 0;
+        }
+        .bt-status {
+            white-space: nowrap;
         }
         </style>
         """, unsafe_allow_html=True)
 
         for r in view_records:
-            card_html = (
-                f'<div class="bt-card">'
-                f'<div class="bt-head">📌 งวดที่ {r["draw_no"]} | เลขฐาน: {r["base"]} ➔ ออกจริง: {r["actual"]}</div>'
-                f'• Shift +1                  ➔ ทาย: {r["shift1"]} | สถานะ: {r["st_shift1"]}\n'
-                f'• Historical Delta          ➔ ทาย: {r["delta"]} | สถานะ: {r["st_delta"]}\n'
-                f'• Formula 8 (3D Catalyst) ➔ ทาย: {r["f8"]} | สถานะ: {r["st_f8"]}\n'
-                f'• Rotation                  ➔ ทาย: {r["rot"]} | สถานะ: {r["st_rot"]}\n'
-                f'⭐ [Ensemble ชุดเด่น]        ➔ ทาย: {r["ens_4d"]} | สถานะ: {r["st_ens"]}\n'
-                f'🔥 [Strategy Top 6]           ➔ วิน: {r["top6"]} | ผลวิน: {r["hit_6"]}\n'
-                f'🔥 [Strategy Reverse 4]       ➔ เน้น: {r["top4"]} | ผลเน้น: {r["hit_4"]}'
-                f'</div>'
-            )
+            card_html = f"""
+            <div class="bt-box">
+                <div class="bt-head">📌 งวดที่ {r["draw_no"]} | เลขฐาน: {r["base"]} ➔ ออกจริง: {r["actual"]}</div>
+                <div class="bt-row">
+                    <span class="bt-label">• Shift +1</span>
+                    <span class="bt-arrow">➔</span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{r["shift1"]}</span></span>
+                    <span class="bt-sep">|</span>
+                    <span class="bt-status">สถานะ: {r["st_shift1"]}</span>
+                </div>
+                <div class="bt-row">
+                    <span class="bt-label">• Historical Delta</span>
+                    <span class="bt-arrow">➔</span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{r["delta"]}</span></span>
+                    <span class="bt-sep">|</span>
+                    <span class="bt-status">สถานะ: {r["st_delta"]}</span>
+                </div>
+                <div class="bt-row">
+                    <span class="bt-label">• Formula 8 (3D Catalyst)</span>
+                    <span class="bt-arrow">➔</span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{r["f8"]}</span></span>
+                    <span class="bt-sep">|</span>
+                    <span class="bt-status">สถานะ: {r["st_f8"]}</span>
+                </div>
+                <div class="bt-row">
+                    <span class="bt-label">• Rotation</span>
+                    <span class="bt-arrow">➔</span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{r["rot"]}</span></span>
+                    <span class="bt-sep">|</span>
+                    <span class="bt-status">สถานะ: {r["st_rot"]}</span>
+                </div>
+                <div class="bt-row">
+                    <span class="bt-label">⭐ [Ensemble ชุดเด่น]</span>
+                    <span class="bt-arrow">➔</span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{r["ens_4d"]}</span></span>
+                    <span class="bt-sep">|</span>
+                    <span class="bt-status">สถานะ: {r["st_ens"]}</span>
+                </div>
+                <div class="bt-row">
+                    <span class="bt-label">🔥 [Strategy Top 6]</span>
+                    <span class="bt-arrow">➔</span>
+                    <span class="bt-pred">วิน: <span class="bt-num">{r["top6"]}</span></span>
+                    <span class="bt-sep">|</span>
+                    <span class="bt-status">ผลวิน: <b>{r["hit_6"]}</b></span>
+                </div>
+                <div class="bt-row">
+                    <span class="bt-label">🔥 [Strategy Reverse 4]</span>
+                    <span class="bt-arrow">➔</span>
+                    <span class="bt-pred">เน้น: <span class="bt-num">{r["top4"]}</span></span>
+                    <span class="bt-sep">|</span>
+                    <span class="bt-status">ผลเน้น: <b>{r["hit_4"]}</b></span>
+                </div>
+            </div>
+            """
             with st.container(border=True):
                 st.markdown(card_html, unsafe_allow_html=True)
-
 with tab_history:
     st.download_button(
         label="⬇️ ดาวน์โหลด history_lao.csv",
