@@ -2,19 +2,20 @@ import csv
 import io
 import os
 import re
+from collections import Counter
 from bs4 import BeautifulSoup
 import requests
-from collections import Counter
 import streamlit as st
 
 VERSION = "5.3 Streamlit Edition"
 HISTORY_FILE = "history_lao.csv"
+THAIORC_LAO_URL = "https://lotto.thaiorc.com/lao/lottery.php"
 
 st.set_page_config(page_title="LAO AI Professional", layout="centered")
 
 
 # ============================================================
-# 1. HELPERS & NORMALIZATION
+# 1. HELPERS, NORMALIZATION & WEB SYNC
 # ============================================================
 
 def get_lao_4d(result):
@@ -76,9 +77,6 @@ def _box_hits(prediction, actual):
     return sum((Counter(prediction) & Counter(actual)).values())
 
 
-THAIORC_LAO_URL = "https://lotto.thaiorc.com/lao/lottery.php"
-
-
 def fetch_thaiorc_lao(url=THAIORC_LAO_URL, timeout=15):
     """ดึงคู่ (base_6_digit, result) จากหน้าเว็บ ThaiORC"""
     headers = {
@@ -94,7 +92,6 @@ def fetch_thaiorc_lao(url=THAIORC_LAO_URL, timeout=15):
     soup = BeautifulSoup(resp.text, "html.parser")
     text = soup.get_text(" ", strip=True)
 
-    # ค้นหาคู่เลขฐาน 6 หลัก ตามด้วยผลรางวัล 4-6 หลัก หรือ WAIT
     pairs = []
     seen = set()
     for m in re.finditer(r"\b(\d{6})\b\s*(?:[:=\-➔|]\s*)?(\d{4,6}|WAIT)\b", text, re.IGNORECASE):
@@ -137,44 +134,8 @@ def sync_history_from_web(current_history, url=THAIORC_LAO_URL):
         save_history(updated)
 
     return updated, added_or_updated
-    if "history" not in st.session_state:
-    st.session_state.history = load_history()
-    st.session_state.auto_synced = False
 
-if not st.session_state.auto_synced:
-    st.session_state.auto_synced = True
-    try:
-        synced_hist, count = sync_history_from_web(st.session_state.history)
-        st.session_state.history = synced_hist
-        st.session_state.last_sync_msg = (
-            f"อัปเดตข้อมูลล่าสุดจากเว็บแล้ว ({count} รายการ)"
-            if count > 0
-            else "ตรวจสอบข้อมูลล่าสุดจากเว็บแล้ว (ไม่มีรายการใหม่)"
-        )
-    except Exception as e:
-        st.session_state.last_sync_msg = f"ดึงข้อมูลอัตโนมัติไม่สำเร็จ: {e}"
 
-col_title, col_sync = st.columns([4, 1])
-with col_title:
-    st.title("🤖 LAO AI Professional")
-    st.caption(VERSION)
-with col_sync:
-    st.write("")
-    if st.button("🔄 ซิงก์ข้อมูลล่าสุด", use_container_width=True):
-        try:
-            synced_hist, count = sync_history_from_web(st.session_state.history)
-            st.session_state.history = synced_hist
-            st.session_state.last_sync_msg = (
-                f"อัปเดตข้อมูลล่าสุดจากเว็บแล้ว ({count} รายการ)"
-                if count > 0
-                else "ตรวจสอบข้อมูลล่าสุดจากเว็บแล้ว (ไม่มีรายการใหม่)"
-            )
-            st.rerun()
-        except Exception as e:
-            st.session_state.last_sync_msg = f"ดึงข้อมูลไม่สำเร็จ: {e}"
-
-if st.session_state.get("last_sync_msg"):
-    st.caption(f"📡 {st.session_state.last_sync_msg}")
 # ============================================================
 # 2. CORE FORMULAS & TOP-DOWN ENGINE
 # ============================================================
@@ -307,12 +268,45 @@ def classify_group_hit(prediction_set, answer):
 
 if "history" not in st.session_state:
     st.session_state.history = load_history()
+    st.session_state.auto_synced = False
+
+if not st.session_state.auto_synced:
+    st.session_state.auto_synced = True
+    try:
+        synced_hist, count = sync_history_from_web(st.session_state.history)
+        st.session_state.history = synced_hist
+        st.session_state.last_sync_msg = (
+            f"อัปเดตข้อมูลล่าสุดจากเว็บแล้ว ({count} รายการ)"
+            if count > 0
+            else "ตรวจสอบข้อมูลล่าสุดจากเว็บแล้ว (ไม่มีรายการใหม่)"
+        )
+    except Exception as e:
+        st.session_state.last_sync_msg = f"ดึงข้อมูลอัตโนมัติไม่สำเร็จ: {e}"
 
 history = st.session_state.history
 draws = valid_draws(history)
 
-st.title("🤖 LAO AI Professional")
-st.caption(VERSION)
+col_title, col_sync = st.columns([4, 1])
+with col_title:
+    st.title("🤖 LAO AI Professional")
+    st.caption(VERSION)
+with col_sync:
+    st.write("")
+    if st.button("🔄 ซิงก์ข้อมูลล่าสุด", use_container_width=True):
+        try:
+            synced_hist, count = sync_history_from_web(st.session_state.history)
+            st.session_state.history = synced_hist
+            st.session_state.last_sync_msg = (
+                f"อัปเดตข้อมูลล่าสุดจากเว็บแล้ว ({count} รายการ)"
+                if count > 0
+                else "ตรวจสอบข้อมูลล่าสุดจากเว็บแล้ว (ไม่มีรายการใหม่)"
+            )
+            st.rerun()
+        except Exception as e:
+            st.session_state.last_sync_msg = f"ดึงข้อมูลไม่สำเร็จ: {e}"
+
+if st.session_state.get("last_sync_msg"):
+    st.caption(f"📡 {st.session_state.last_sync_msg}")
 
 tab_pred, tab_backtest, tab_history, tab_update = st.tabs([
     "🎯 พยากรณ์ Top-Down",
