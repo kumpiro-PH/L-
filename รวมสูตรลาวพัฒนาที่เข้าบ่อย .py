@@ -516,54 +516,54 @@ with tab_backtest:
         view_records = list(reversed(all_records)) if sort_order == "ล่าสุดขึ้นก่อน" else all_records
         view_records = view_records[:show_count]
 
-        st.markdown("""
+st.markdown("""
         <style>
         .bt-box {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.94rem;
-            line-height: 1.45;
+            font-size: 0.88rem;
+            line-height: 1.38;
             color: #1e3a8a;
         }
         .bt-head {
             font-weight: 700;
             color: #1d4ed8;
             border-bottom: 1px solid #bfdbfe;
-            padding-bottom: 0.3rem;
-            margin-bottom: 0.35rem;
+            padding-bottom: 0.22rem;
+            margin-bottom: 0.25rem;
         }
         .bt-row {
             display: flex;
             align-items: center;
             justify-content: flex-start;
-            gap: 0.45rem;
-            padding: 0.14rem 0;
+            gap: 0.28rem;
+            padding: 0.1rem 0;
         }
         .bt-label {
-            width: 17.5rem;
+            width: 14.2rem;
             flex-shrink: 0;
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
+            gap: 0.25rem;
         }
         .bt-arrow {
-            width: 1.2rem;
+            width: 0.95rem;
             text-align: center;
             flex-shrink: 0;
         }
         .bt-pred {
-            min-width: 9.8rem;
+            min-width: 7.9rem;
             flex-shrink: 0;
             display: inline-flex;
             align-items: center;
-            gap: 0.3rem;
+            gap: 0.22rem;
         }
         .bt-num {
             font-weight: 700;
             background: #eff6ff;
             border: 1px solid #dbeafe;
             border-radius: 4px;
-            padding: 0.02rem 0.38rem;
-            letter-spacing: 0.04em;
+            padding: 0.01rem 0.32rem;
+            letter-spacing: 0.02em;
         }
         .bt-sep {
             color: #93c5fd;
