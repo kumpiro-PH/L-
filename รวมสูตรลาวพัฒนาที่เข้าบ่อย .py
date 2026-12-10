@@ -1,4 +1,5 @@
 import csv
+import html
 import io
 import os
 import re
@@ -7,7 +8,7 @@ from bs4 import BeautifulSoup
 import requests
 import streamlit as st
 
-VERSION = "5.3 Streamlit Edition"
+VERSION = "5.5 Web Sync Edition"
 HISTORY_FILE = "history_lao.csv"
 THAIORC_LAO_URL = "https://lotto.thaiorc.com/lao/lottery.php"
 
@@ -17,6 +18,10 @@ st.set_page_config(page_title="LAO AI Professional", layout="centered")
 # ============================================================
 # 1. HELPERS, NORMALIZATION & WEB SYNC
 # ============================================================
+
+def safe_html(value):
+    return html.escape(str(value))
+
 
 def get_lao_4d(result):
     result = str(result).strip()
@@ -43,17 +48,22 @@ def load_history():
                 base, result = row[0].strip(), row[1].strip()
                 if base.lower() == "base" or not valid_base(base):
                     continue
-                if result != "WAIT" and (not result.isdigit() or len(result) < 4):
+                clean_res = result.upper() if result.upper() == "WAIT" else result
+                if clean_res != "WAIT" and (not clean_res.isdigit() or len(clean_res) < 4):
                     continue
-                data.append((base, result))
+                data.append((base, clean_res))
     except Exception as e:
         st.error(f"Load error: {e}")
     return data
 
 
 def save_history(data):
-    with open(HISTORY_FILE, "w", newline="", encoding="utf-8") as f:
-        csv.writer(f).writerows(data)
+    tmp_path = f"{HISTORY_FILE}.tmp"
+    with open(tmp_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["base", "result"])
+        writer.writerows(data)
+    os.replace(tmp_path, HISTORY_FILE)
 
 
 def to_csv_bytes(data):
@@ -77,8 +87,40 @@ def _box_hits(prediction, actual):
     return sum((Counter(prediction) & Counter(actual)).values())
 
 
+def _extract_row_pair(cells):
+    """พยายามดึงคู่ (เลข 6 หลัก, ผลรางวัล 4-6 หลัก หรือ WAIT) จากเซลล์ในแถวเดียวกัน"""
+    cleaned = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)).strip() for c in cells]
+    joined = " ".join(cleaned)
+
+    # ต้องมีรูปแบบวันที่งวด เช่น 10/12/2569 ในแถว เพื่อลดโอกาสจับเลขมั่วจากกล่องอื่น
+    if not re.search(r"\b\d{1,2}/\d{1,2}/\d{4}\b", joined):
+        return None
+
+    six_digits = []
+    results = []
+    for text in cleaned:
+        for tok in re.findall(r"\b(\d{4,6}|WAIT)\b", text, flags=re.IGNORECASE):
+            up = tok.upper()
+            if len(tok) == 6 and tok.isdigit():
+                six_digits.append(tok)
+            if up == "WAIT" or (tok.isdigit() and 4 <= len(tok) <= 6):
+                results.append(up)
+
+    if six_digits and results:
+        base = six_digits[0]
+        # เลือกผลรางวัลที่ยาว/ครบถ้วนที่สุด (เช่น เลข 6 หลักก่อน แล้วค่อย 4 หลัก หรือ WAIT)
+        res = next((r for r in results if len(r) == 6 and r.isdigit()), None)
+        if res is None:
+            res = next((r for r in results if len(r) >= 4 and r.isdigit()), None)
+        if res is None:
+            res = "WAIT" if "WAIT" in results else None
+        if res and valid_base(base):
+            return (base, res)
+    return None
+
+
 def fetch_thaiorc_lao(url=THAIORC_LAO_URL, timeout=15):
-    """ดึงคู่ (base_6_digit, result) จากหน้าเว็บ ThaiORC"""
+    """ดึงคู่ (base_6_digit, result) จากหน้าเว็บ ThaiORC ตามลำดับงวดเก่าไปใหม่"""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -90,21 +132,20 @@ def fetch_thaiorc_lao(url=THAIORC_LAO_URL, timeout=15):
     resp.encoding = resp.apparent_encoding or "utf-8"
 
     soup = BeautifulSoup(resp.text, "html.parser")
-    text = soup.get_text(" ", strip=True)
-
     pairs = []
     seen = set()
-    for m in re.finditer(r"\b(\d{6})\b\s*(?:[:=\-➔|]\s*)?(\d{4,6}|WAIT)\b", text, re.IGNORECASE):
-        base = m.group(1)
-        res = m.group(2).upper()
-        if not valid_base(base):
+
+    for tr in soup.find_all("tr"):
+        cells = tr.find_all(["td", "th"])
+        if len(cells) < 2:
             continue
-        if res != "WAIT" and (not res.isdigit() or len(res) < 4):
-            continue
-        key = (base, res)
-        if key not in seen:
-            seen.add(key)
-            pairs.append((base, res))
+        pair = _extract_row_pair(cells)
+        if pair and pair[0] not in seen:
+            seen.add(pair[0])
+            pairs.append(pair)
+
+    # หน้าเว็บมักเรียงงวดล่าสุดไว้บนสุด จึงกลับลำดับให้เป็นเก่าสุด -> ล่าสุด
+    pairs.reverse()
     return pairs
 
 
@@ -116,7 +157,7 @@ def sync_history_from_web(current_history, url=THAIORC_LAO_URL):
 
     updated = list(current_history)
     existing_bases = {b: i for i, (b, _) in enumerate(updated)}
-    added_or_updated = 0
+    changed_count = 0
 
     for base, res in fetched:
         if base in existing_bases:
@@ -124,16 +165,16 @@ def sync_history_from_web(current_history, url=THAIORC_LAO_URL):
             old_res = updated[idx][1]
             if old_res == "WAIT" and res != "WAIT":
                 updated[idx] = (base, res)
-                added_or_updated += 1
+                changed_count += 1
         else:
             updated.append((base, res))
             existing_bases[base] = len(updated) - 1
-            added_or_updated += 1
+            changed_count += 1
 
-    if added_or_updated > 0:
+    if changed_count > 0:
         save_history(updated)
 
-    return updated, added_or_updated
+    return updated, changed_count
 
 
 # ============================================================
@@ -383,19 +424,19 @@ with tab_pred:
                 <div class="lao-list-box">
                     <div class="lao-row">
                         <span class="lao-label">• <span>Historical Delta</span> ➔</span>
-                        <span class="lao-vals"><span class="lao-num">{res['p_delta']}</span></span>
+                        <span class="lao-vals"><span class="lao-num">{safe_html(res['p_delta'])}</span></span>
                     </div>
                     <div class="lao-row">
                         <span class="lao-label">• <span>Shift +1</span> ➔</span>
-                        <span class="lao-vals"><span class="lao-num">{res['p_shift1']}</span></span>
+                        <span class="lao-vals"><span class="lao-num">{safe_html(res['p_shift1'])}</span></span>
                     </div>
                     <div class="lao-row">
                         <span class="lao-label">• <span>🚀 3D Catalyst (F8)</span> ➔</span>
-                        <span class="lao-vals"><span class="lao-num">{res['p_f8']}</span></span>
+                        <span class="lao-vals"><span class="lao-num">{safe_html(res['p_f8'])}</span></span>
                     </div>
                     <div class="lao-row">
                         <span class="lao-label">• <span>Rotation</span> ➔</span>
-                        <span class="lao-vals"><span class="lao-num">{res['p_rot']}</span></span>
+                        <span class="lao-vals"><span class="lao-num">{safe_html(res['p_rot'])}</span></span>
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -412,18 +453,18 @@ with tab_pred:
                 <div class="lao-list-box">
                     <div class="lao-row">
                         <span class="lao-label">• <span>4D ตรง/โต๊ด :</span></span>
-                        <span class="lao-vals"><span class="lao-num">{res['unified_4d']}</span></span>
+                        <span class="lao-vals"><span class="lao-num">{safe_html(res['unified_4d'])}</span></span>
                     </div>
                     <div class="lao-row">
                         <span class="lao-label">• <span>3D ตัวท้าย :</span></span>
-                        <span class="lao-vals"><span class="lao-num">{res['unified_3d']}</span></span>
+                        <span class="lao-vals"><span class="lao-num">{safe_html(res['unified_3d'])}</span></span>
                     </div>
                     <div class="lao-row">
                         <span class="lao-label">• <span>2D ตัวท้าย :</span></span>
                         <span class="lao-vals">
-                            <span class="lao-num">{res['unified_2d']}</span>
+                            <span class="lao-num">{safe_html(res['unified_2d'])}</span>
                             <span>(กลับ:</span>
-                            <span class="lao-num">{res['unified_rev2']}</span>
+                            <span class="lao-num">{safe_html(res['unified_rev2'])}</span>
                             <span>)</span>
                         </span>
                     </div>
@@ -435,11 +476,11 @@ with tab_pred:
                 <div class="lao-list-box">
                     <div class="lao-row">
                         <span class="lao-label">🔥 <span>[Strategy Top 6] วิน:</span></span>
-                        <span class="lao-vals"><span class="lao-num lao-num-wide">{top6_set}</span></span>
+                        <span class="lao-vals"><span class="lao-num lao-num-wide">{safe_html(top6_set)}</span></span>
                     </div>
                     <div class="lao-row">
                         <span class="lao-label">🔥 <span>[Strategy Reverse 4] เน้น:</span></span>
-                        <span class="lao-vals"><span class="lao-num lao-num-wide">{top4_set}</span></span>
+                        <span class="lao-vals"><span class="lao-num lao-num-wide">{safe_html(top4_set)}</span></span>
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -578,60 +619,61 @@ with tab_backtest:
         for r in view_records:
             card_html = f"""
             <div class="bt-box">
-                <div class="bt-head">📌 งวดที่ {r["draw_no"]} | เลขฐาน: {r["base"]} ➔ ออกจริง: {r["actual"]}</div>
+                <div class="bt-head">📌 งวดที่ {safe_html(r["draw_no"])} | เลขฐาน: {safe_html(r["base"])} ➔ ออกจริง: {safe_html(r["actual"])}</div>
                 <div class="bt-row">
                     <span class="bt-label">• Shift +1</span>
                     <span class="bt-arrow">➔</span>
-                    <span class="bt-pred">ทาย: <span class="bt-num">{r["shift1"]}</span></span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{safe_html(r["shift1"])}</span></span>
                     <span class="bt-sep">|</span>
-                    <span class="bt-status">สถานะ: {r["st_shift1"]}</span>
+                    <span class="bt-status">สถานะ: {safe_html(r["st_shift1"])}</span>
                 </div>
                 <div class="bt-row">
                     <span class="bt-label">• Historical Delta</span>
                     <span class="bt-arrow">➔</span>
-                    <span class="bt-pred">ทาย: <span class="bt-num">{r["delta"]}</span></span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{safe_html(r["delta"])}</span></span>
                     <span class="bt-sep">|</span>
-                    <span class="bt-status">สถานะ: {r["st_delta"]}</span>
+                    <span class="bt-status">สถานะ: {safe_html(r["st_delta"])}</span>
                 </div>
                 <div class="bt-row">
                     <span class="bt-label">• Formula 8 (3D Catalyst)</span>
                     <span class="bt-arrow">➔</span>
-                    <span class="bt-pred">ทาย: <span class="bt-num">{r["f8"]}</span></span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{safe_html(r["f8"])}</span></span>
                     <span class="bt-sep">|</span>
-                    <span class="bt-status">สถานะ: {r["st_f8"]}</span>
+                    <span class="bt-status">สถานะ: {safe_html(r["st_f8"])}</span>
                 </div>
                 <div class="bt-row">
                     <span class="bt-label">• Rotation</span>
                     <span class="bt-arrow">➔</span>
-                    <span class="bt-pred">ทาย: <span class="bt-num">{r["rot"]}</span></span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{safe_html(r["rot"])}</span></span>
                     <span class="bt-sep">|</span>
-                    <span class="bt-status">สถานะ: {r["st_rot"]}</span>
+                    <span class="bt-status">สถานะ: {safe_html(r["st_rot"])}</span>
                 </div>
                 <div class="bt-row">
                     <span class="bt-label">⭐ [Ensemble ชุดเด่น]</span>
                     <span class="bt-arrow">➔</span>
-                    <span class="bt-pred">ทาย: <span class="bt-num">{r["ens_4d"]}</span></span>
+                    <span class="bt-pred">ทาย: <span class="bt-num">{safe_html(r["ens_4d"])}</span></span>
                     <span class="bt-sep">|</span>
-                    <span class="bt-status">สถานะ: {r["st_ens"]}</span>
+                    <span class="bt-status">สถานะ: {safe_html(r["st_ens"])}</span>
                 </div>
                 <div class="bt-row">
                     <span class="bt-label">🔥 [Strategy Top 6]</span>
                     <span class="bt-arrow">➔</span>
-                    <span class="bt-pred">วิน: <span class="bt-num">{r["top6"]}</span></span>
+                    <span class="bt-pred">วิน: <span class="bt-num">{safe_html(r["top6"])}</span></span>
                     <span class="bt-sep">|</span>
-                    <span class="bt-status">ผลวิน: <b>{r["hit_6"]}</b></span>
+                    <span class="bt-status">ผลวิน: <b>{safe_html(r["hit_6"])}</b></span>
                 </div>
                 <div class="bt-row">
                     <span class="bt-label">🔥 [Strategy Reverse 4]</span>
                     <span class="bt-arrow">➔</span>
-                    <span class="bt-pred">เน้น: <span class="bt-num">{r["top4"]}</span></span>
+                    <span class="bt-pred">เน้น: <span class="bt-num">{safe_html(r["top4"])}</span></span>
                     <span class="bt-sep">|</span>
-                    <span class="bt-status">ผลเน้น: <b>{r["hit_4"]}</b></span>
+                    <span class="bt-status">ผลเน้น: <b>{safe_html(r["hit_4"])}</b></span>
                 </div>
             </div>
             """
             with st.container(border=True):
                 st.markdown(card_html, unsafe_allow_html=True)
+
 with tab_history:
     st.download_button(
         label="⬇️ ดาวน์โหลด history_lao.csv",
