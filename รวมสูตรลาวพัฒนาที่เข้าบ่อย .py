@@ -513,7 +513,7 @@ with tab_backtest:
                 index=0 if total_tests >= 10 else 3,
             )
 
-view_records = list(reversed(all_records)) if sort_order == "ล่าสุดขึ้นก่อน" else all_records
+        view_records = list(reversed(all_records)) if sort_order == "ล่าสุดขึ้นก่อน" else all_records
         view_records = view_records[:show_count]
 
         st.markdown("""
