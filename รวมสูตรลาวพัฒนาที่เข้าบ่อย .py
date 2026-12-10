@@ -1,4 +1,5 @@
 import csv
+import io
 import os
 from collections import Counter
 import streamlit as st
@@ -8,6 +9,10 @@ HISTORY_FILE = "history_lao.csv"
 
 st.set_page_config(page_title="LAO AI Professional", layout="wide")
 
+
+# ============================================================
+# 1. HELPERS & NORMALIZATION
+# ============================================================
 
 def get_lao_4d(result):
     result = str(result).strip()
@@ -47,12 +52,30 @@ def save_history(data):
         csv.writer(f).writerows(data)
 
 
+def to_csv_bytes(data):
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["base", "result"])
+    writer.writerows(data)
+    return buf.getvalue().encode("utf-8")
+
+
 def valid_draws(source):
     return [
         x for x in source
         if len(x) == 2 and x[1] != "WAIT" and get_lao_4d(x[1]) is not None
     ]
 
+
+def _box_hits(prediction, actual):
+    prediction = str(prediction)
+    actual = str(actual)[-4:]
+    return sum((Counter(prediction) & Counter(actual)).values())
+
+
+# ============================================================
+# 2. CORE FORMULAS & TOP-DOWN ENGINE
+# ============================================================
 
 def formula8(number):
     total = sum(int(x) for x in str(number))
@@ -110,6 +133,7 @@ def formula_dual_core_ensemble(base_number, history_subset):
         p_shift1[-2:], p_shift1[-2:][::-1],
         p_rot[-2:], p_rot[-2:][::-1],
     ]))
+
     digit_counter = Counter(p_delta * 2 + p_shift1 * 2 + p_f8 * 2 + p_rot)
     sorted_digits = sorted(digit_counter.items(), key=lambda x: (-x[1], int(x[0])))
     unified_4d = "".join(d for d, _ in sorted_digits[:4])
@@ -143,6 +167,42 @@ def compute_strategy_sets(base_number, history_subset):
     return top6_set, top4_set
 
 
+def check_flexible_status(pred, actual):
+    actual_2d = actual[-2:]
+    actual_3d = actual[-3:]
+    pred_2d = pred[-2:]
+    pred_2d_rev = pred_2d[::-1]
+    pred_3d = pred[-3:]
+
+    if pred == actual:
+        return "🔥 เข้า 4 ตัวตรง"
+    elif pred_2d == actual_2d or pred_2d_rev == actual_2d:
+        return f"✅ เข้า 2 ตัวท้าย ({pred_2d})"
+    elif pred_3d == actual_3d or _box_hits(pred_3d, actual_3d) >= 3:
+        return "✅ เข้า 3 ตัวท้าย"
+    elif _box_hits(pred, actual) >= 2:
+        return "✅ เข้าเลขเด่น (2 ตัว)"
+    else:
+        return "❌ หลุด"
+
+
+def classify_group_hit(prediction_set, answer):
+    ans = get_lao_4d(answer)
+    if not ans:
+        return "MISS"
+    if all(d in prediction_set for d in ans):
+        return "4D"
+    if all(d in prediction_set for d in ans[-3:]):
+        return "3D"
+    if all(d in prediction_set for d in ans[-2:]) or all(d in prediction_set for d in ans[:2]):
+        return "2D"
+    return "MISS"
+
+
+# ============================================================
+# 3. STREAMLIT UI
+# ============================================================
+
 if "history" not in st.session_state:
     st.session_state.history = load_history()
 
@@ -166,51 +226,135 @@ with tab_pred:
         base = draws[-1][0]
         res = formula_dual_core_ensemble(base, draws)
         top6_set, top4_set = compute_strategy_sets(base, draws)
-        st.subheader(f"Base ล่าสุด: `{base}`")
+
+        st.markdown("### 🎯 DUAL-CORE PREDICTION + 3D CATALYST (Top-Down)")
+        st.markdown(f"📌 **Base ล่าสุด :** `{base}`")
+        st.divider()
+
+        st.markdown("#### ⭐ 1. เลือกชุด 4D โดยตรงจากสูตรหลัก:")
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Historical Delta", res["p_delta"])
         c2.metric("Shift +1", res["p_shift1"])
-        c3.metric("3D Catalyst (F8)", res["p_f8"])
+        c3.metric("🚀 3D Catalyst (F8)", res["p_f8"])
         c4.metric("Rotation", res["p_rot"])
 
-        st.markdown(f"**Ensemble 4D:** `{res['unified_4d']}` | **3D ท้าย:** `{res['unified_3d']}` | **2D ท้าย:** `{res['unified_2d']}` (กลับ `{res['unified_rev2']}`)")
-        st.success(f"🔥 [Strategy Top 6] วิน: `{top6_set}`  |  🔥 [Strategy Reverse 4] เน้น: `{top4_set}`")
+        st.markdown("#### 🎯 2. เจาะชุด 3D โดยตรงจากแต่ละสูตร (เน้น 3D Catalyst เป็นหลัก):")
+        st.code(" / ".join(res["core_3d"]), language=None)
+
+        st.markdown("#### 🎯 3. เจาะชุด 2D โดยตรงจากแต่ละสูตร (ตรง/กลับ):")
+        st.code(" / ".join(res["core_2d"]), language=None)
+
+        st.divider()
+        st.markdown("#### 🔥 4. รวมเป็น Ensemble ชุดเดียว (ผสานความถี่ร่วมกับ Formula 8):")
+        e1, e2, e3 = st.columns(3)
+        e1.metric("4D ตรง/โต๊ด", res["unified_4d"])
+        e2.metric("3D ตัวท้าย", res["unified_3d"])
+        e3.metric("2D ตัวท้าย", f"{res['unified_2d']} (กลับ: {res['unified_rev2']})")
+
+        st.success(
+            f"🔥 **[Strategy Top 6]** วิน: **`{top6_set}`**  \u00A0|\u00A0  "
+            f"🔥 **[Strategy Reverse 4]** เน้น: **`{top4_set}`**"
+        )
 
 with tab_backtest:
     if len(draws) < 2:
         st.info("ต้องมีประวัติผลออกแล้วอย่างน้อย 2 งวดจึงจะทำ Backtest ได้")
     else:
+        stats_top6 = Counter()
+        stats_top4 = Counter()
         rows = []
+
         for i in range(len(draws) - 1):
             b = draws[i][0]
             act = get_lao_4d(draws[i + 1][1])
             sub = draws[: i + 1]
             ens = formula_dual_core_ensemble(b, sub)
             t6, t4 = compute_strategy_sets(b, sub)
+
+            hit_6 = classify_group_hit(t6, act)
+            hit_4 = classify_group_hit(t4, act)
+            stats_top6[hit_6] += 1
+            stats_top4[hit_4] += 1
+
             rows.append({
                 "งวดที่": i + 1,
                 "Base": b,
                 "ออกจริง": act,
                 "Ensemble 4D": ens["unified_4d"],
+                "สถานะ Ensemble": check_flexible_status(ens["unified_4d"], act),
                 "Strategy Top 6": t6,
-                "Strategy Reverse 4": t4,
+                "ผลวิน Top 6": hit_6,
+                "Reverse 4": t4,
+                "ผลเน้น Rev 4": hit_4,
             })
+
+        total_tests = len(draws) - 1
+        st.markdown(f"#### 📊 สรุปผล Strategy Backtest (จากทั้งหมด {total_tests} งวด)")
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric("Top 6 เข้า 4D", f"{stats_top6['4D']} งวด")
+        s2.metric("Top 6 เข้า 3D", f"{stats_top6['3D']} งวด")
+        s3.metric("Top 6 เข้า 2D", f"{stats_top6['2D']} งวด")
+        s4.metric("Reverse 4 เข้า (4D/3D/2D)", f"{stats_top4['4D']}/{stats_top4['3D']}/{stats_top4['2D']}")
+
         st.dataframe(rows, use_container_width=True)
 
 with tab_history:
+    st.download_button(
+        label="⬇️ ดาวน์โหลด history_lao.csv",
+        data=to_csv_bytes(history),
+        file_name="history_lao.csv",
+        mime="text/csv",
+    )
     st.dataframe(
-        [{"ลำดับ": idx + 1, "Base": b, "Result": r, "4D": ("WAIT" if r == "WAIT" else get_lao_4d(r))} for idx, (b, r) in enumerate(history)],
+        [
+            {
+                "ลำดับ": idx + 1,
+                "Base": b,
+                "Result": r,
+                "4D": ("WAIT" if r == "WAIT" else get_lao_4d(r)),
+            }
+            for idx, (b, r) in enumerate(history)
+        ],
         use_container_width=True,
     )
 
 with tab_update:
+    wait_idx = next((i for i, x in enumerate(history) if x[1] == "WAIT"), None)
+
+    if wait_idx is not None:
+        st.info(f"พบงวดที่รอผล (`WAIT`) ลำดับที่ {wait_idx + 1} | Base: `{history[wait_idx][0]}`")
+        upd_res = st.text_input("ป้อนผลรางวัลจริงสำหรับงวด WAIT (4 หรือ 6 หลัก)", key="upd_wait_res")
+        if st.button("อัปเดตผลรางวัลงวด WAIT"):
+            if upd_res.strip().isdigit() and len(upd_res.strip()) >= 4:
+                history[wait_idx] = (history[wait_idx][0], upd_res.strip())
+                save_history(history)
+                st.success("อัปเดตผลรางวัลสำเร็จ")
+                st.rerun()
+            else:
+                st.error("ผลรางวัลไม่ถูกต้อง (ต้องเป็นตัวเลขอย่างน้อย 4 หลัก)")
+        st.divider()
+
+    st.markdown("#### เพิ่มงวดใหม่")
     base_in = st.text_input("เลขฐาน 6 หลัก", max_chars=6)
     res_in = st.text_input("ผลรางวัลจริง (4-6 หลัก หรือ WAIT)", value="WAIT")
-    if st.button("บันทึกข้อมูล"):
-        if valid_base(base_in) and (res_in.upper() == "WAIT" or (res_in.isdigit() and len(res_in) >= 4)):
-            history.append((base_in.strip(), res_in.strip().upper() if res_in.upper() == "WAIT" else res_in.strip()))
+    if st.button("บันทึกงวดใหม่"):
+        clean_res = res_in.strip().upper() if res_in.strip().upper() == "WAIT" else res_in.strip()
+        if valid_base(base_in) and (clean_res == "WAIT" or (clean_res.isdigit() and len(clean_res) >= 4)):
+            history.append((base_in.strip(), clean_res))
             save_history(history)
             st.success("บันทึกเรียบร้อยแล้ว")
             st.rerun()
         else:
             st.error("รูปแบบเลขฐานหรือผลรางวัลไม่ถูกต้อง")
+
+    if history:
+        st.divider()
+        st.markdown("#### ลบรายการในประวัติ")
+        options = [f"{i + 1:03d}. Base={b} | Result={r}" for i, (b, r) in enumerate(history)]
+        selected = st.selectbox("เลือกรายการที่ต้องการลบ", options)
+        if st.button("ลบรายการที่เลือก"):
+            del_idx = int(selected.split(".")[0]) - 1
+            history.pop(del_idx)
+            save_history(history)
+            st.success("ลบรายการเรียบร้อยแล้ว")
+            st.rerun()
