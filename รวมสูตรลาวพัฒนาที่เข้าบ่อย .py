@@ -241,8 +241,19 @@ with tab_pred:
         .lao-row {
             display: flex;
             align-items: center;
-            gap: 0.45rem;
-            padding: 0.14rem 0;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.16rem 0;
+        }
+        .lao-label {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .lao-vals {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
         }
         .lao-num {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -250,10 +261,15 @@ with tab_pred:
             font-size: 1.02rem;
             color: #111827;
             background: #f3f4f6;
-            padding: 0.05rem 0.42rem;
+            padding: 0.05rem 0.45rem;
             border-radius: 5px;
             border: 1px solid #e5e7eb;
             letter-spacing: 0.04em;
+            min-width: 4.2rem;
+            text-align: center;
+        }
+        .lao-num-wide {
+            min-width: 6.2rem;
         }
         </style>
         """, unsafe_allow_html=True)
@@ -267,10 +283,22 @@ with tab_pred:
             with st.container(border=True):
                 st.markdown(f"""
                 <div class="lao-list-box">
-                    <div class="lao-row">• <span>Historical Delta</span> ➔ <span class="lao-num">{res['p_delta']}</span></div>
-                    <div class="lao-row">• <span>Shift +1</span> ➔ <span class="lao-num">{res['p_shift1']}</span></div>
-                    <div class="lao-row">• <span>🚀 3D Catalyst (F8)</span> ➔ <span class="lao-num">{res['p_f8']}</span></div>
-                    <div class="lao-row">• <span>Rotation</span> ➔ <span class="lao-num">{res['p_rot']}</span></div>
+                    <div class="lao-row">
+                        <span class="lao-label">• <span>Historical Delta</span> ➔</span>
+                        <span class="lao-vals"><span class="lao-num">{res['p_delta']}</span></span>
+                    </div>
+                    <div class="lao-row">
+                        <span class="lao-label">• <span>Shift +1</span> ➔</span>
+                        <span class="lao-vals"><span class="lao-num">{res['p_shift1']}</span></span>
+                    </div>
+                    <div class="lao-row">
+                        <span class="lao-label">• <span>🚀 3D Catalyst (F8)</span> ➔</span>
+                        <span class="lao-vals"><span class="lao-num">{res['p_f8']}</span></span>
+                    </div>
+                    <div class="lao-row">
+                        <span class="lao-label">• <span>Rotation</span> ➔</span>
+                        <span class="lao-vals"><span class="lao-num">{res['p_rot']}</span></span>
+                    </div>
                 </div>
                 """, unsafe_allow_html=True)
 
@@ -284,17 +312,37 @@ with tab_pred:
             with st.container(border=True):
                 st.markdown(f"""
                 <div class="lao-list-box">
-                    <div class="lao-row">• <span>4D ตรง/โต๊ด :</span> <span class="lao-num">{res['unified_4d']}</span></div>
-                    <div class="lao-row">• <span>3D ตัวท้าย :</span> <span class="lao-num">{res['unified_3d']}</span></div>
-                    <div class="lao-row">• <span>2D ตัวท้าย :</span> <span class="lao-num">{res['unified_2d']}</span> <span>(กลับ:</span> <span class="lao-num">{res['unified_rev2']}</span><span>)</span></div>
+                    <div class="lao-row">
+                        <span class="lao-label">• <span>4D ตรง/โต๊ด :</span></span>
+                        <span class="lao-vals"><span class="lao-num">{res['unified_4d']}</span></span>
+                    </div>
+                    <div class="lao-row">
+                        <span class="lao-label">• <span>3D ตัวท้าย :</span></span>
+                        <span class="lao-vals"><span class="lao-num">{res['unified_3d']}</span></span>
+                    </div>
+                    <div class="lao-row">
+                        <span class="lao-label">• <span>2D ตัวท้าย :</span></span>
+                        <span class="lao-vals">
+                            <span class="lao-num">{res['unified_2d']}</span>
+                            <span>(กลับ:</span>
+                            <span class="lao-num">{res['unified_rev2']}</span>
+                            <span>)</span>
+                        </span>
+                    </div>
                 </div>
                 """, unsafe_allow_html=True)
 
             with st.container(border=True):
                 st.markdown(f"""
                 <div class="lao-list-box">
-                    <div class="lao-row">🔥 <span>[Strategy Top 6] วิน:</span> <span class="lao-num">{top6_set}</span></div>
-                    <div class="lao-row">🔥 <span>[Strategy Reverse 4] เน้น:</span> <span class="lao-num">{top4_set}</span></div>
+                    <div class="lao-row">
+                        <span class="lao-label">🔥 <span>[Strategy Top 6] วิน:</span></span>
+                        <span class="lao-vals"><span class="lao-num lao-num-wide">{top6_set}</span></span>
+                    </div>
+                    <div class="lao-row">
+                        <span class="lao-label">🔥 <span>[Strategy Reverse 4] เน้น:</span></span>
+                        <span class="lao-vals"><span class="lao-num lao-num-wide">{top4_set}</span></span>
+                    </div>
                 </div>
                 """, unsafe_allow_html=True)
 
