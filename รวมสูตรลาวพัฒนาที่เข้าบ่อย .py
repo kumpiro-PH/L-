@@ -241,14 +241,16 @@ with tab_pred:
         .lao-row {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 0.75rem;
+            justify-content: flex-start;
+            gap: 0.5rem;
             padding: 0.16rem 0;
         }
         .lao-label {
             display: flex;
             align-items: center;
             gap: 0.35rem;
+            width: 14.5rem;
+            flex-shrink: 0;
         }
         .lao-vals {
             display: flex;
