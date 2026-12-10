@@ -227,38 +227,76 @@ with tab_pred:
         res = formula_dual_core_ensemble(base, draws)
         top6_set, top4_set = compute_strategy_sets(base, draws)
 
+        st.markdown("""
+        <style>
+        .lao-card-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            margin: 0.45rem 0 0.25rem 0;
+        }
+        .lao-list-box {
+            line-height: 1.45;
+            font-size: 0.98rem;
+        }
+        .lao-row {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.14rem 0;
+        }
+        .lao-num {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-weight: 700;
+            font-size: 1.02rem;
+            color: #111827;
+            background: #f3f4f6;
+            padding: 0.05rem 0.42rem;
+            border-radius: 5px;
+            border: 1px solid #e5e7eb;
+            letter-spacing: 0.04em;
+        }
+        </style>
+        """, unsafe_allow_html=True)
+
         with st.container(border=True):
             st.markdown("### 🎯 DUAL-CORE PREDICTION")
             st.caption("3D CATALYST EDITION (Top-Down)")
             st.info(f"📌 **Base ล่าสุด :** `{base}`")
 
-            st.markdown("#### ⭐ 1. ชุด 4D โดยตรงจากสูตรหลัก")
+            st.markdown('<div class="lao-card-title">⭐ 1. ชุด 4D โดยตรงจากสูตรหลัก</div>', unsafe_allow_html=True)
             with st.container(border=True):
                 st.markdown(f"""
-- **Historical Delta** ➔ `{res['p_delta']}`
-- **Shift +1** ➔ `{res['p_shift1']}`
-- **🚀 3D Catalyst (F8)** ➔ `{res['p_f8']}`
-- **Rotation** ➔ `{res['p_rot']}`
-                """)
+                <div class="lao-list-box">
+                    <div class="lao-row">• <span>Historical Delta</span> ➔ <span class="lao-num">{res['p_delta']}</span></div>
+                    <div class="lao-row">• <span>Shift +1</span> ➔ <span class="lao-num">{res['p_shift1']}</span></div>
+                    <div class="lao-row">• <span>🚀 3D Catalyst (F8)</span> ➔ <span class="lao-num">{res['p_f8']}</span></div>
+                    <div class="lao-row">• <span>Rotation</span> ➔ <span class="lao-num">{res['p_rot']}</span></div>
+                </div>
+                """, unsafe_allow_html=True)
 
-            st.markdown("#### 🎯 2. เจาะชุด 3D (เน้น 3D Catalyst)")
+            st.markdown('<div class="lao-card-title">🎯 2. เจาะชุด 3D (เน้น 3D Catalyst)</div>', unsafe_allow_html=True)
             st.code(" / ".join(res["core_3d"]), language=None)
 
-            st.markdown("#### 🎯 3. เจาะชุด 2D (ตรง / กลับ)")
+            st.markdown('<div class="lao-card-title">🎯 3. เจาะชุด 2D (ตรง / กลับ)</div>', unsafe_allow_html=True)
             st.code(" / ".join(res["core_2d"]), language=None)
 
-            st.markdown("#### 🔥 4. รวม Ensemble ชุดเดียว")
+            st.markdown('<div class="lao-card-title">🔥 4. รวม Ensemble ชุดเดียว</div>', unsafe_allow_html=True)
             with st.container(border=True):
                 st.markdown(f"""
-- **4D ตรง/โต๊ด :** `{res['unified_4d']}`
-- **3D ตัวท้าย :** `{res['unified_3d']}`
-- **2D ตัวท้าย :** `{res['unified_2d']}` (กลับ: `{res['unified_rev2']}`)
-                """)
+                <div class="lao-list-box">
+                    <div class="lao-row">• <span>4D ตรง/โต๊ด :</span> <span class="lao-num">{res['unified_4d']}</span></div>
+                    <div class="lao-row">• <span>3D ตัวท้าย :</span> <span class="lao-num">{res['unified_3d']}</span></div>
+                    <div class="lao-row">• <span>2D ตัวท้าย :</span> <span class="lao-num">{res['unified_2d']}</span> <span>(กลับ:</span> <span class="lao-num">{res['unified_rev2']}</span><span>)</span></div>
+                </div>
+                """, unsafe_allow_html=True)
 
-            st.success(
-                f"🔥 **[Strategy Top 6]** วิน: **`{top6_set}`**\n\n"
-                f"🔥 **[Strategy Reverse 4]** เน้น: **`{top4_set}`**"
-            )
+            with st.container(border=True):
+                st.markdown(f"""
+                <div class="lao-list-box">
+                    <div class="lao-row">🔥 <span>[Strategy Top 6] วิน:</span> <span class="lao-num">{top6_set}</span></div>
+                    <div class="lao-row">🔥 <span>[Strategy Reverse 4] เน้น:</span> <span class="lao-num">{top4_set}</span></div>
+                </div>
+                """, unsafe_allow_html=True)
 
 with tab_backtest:
     if len(draws) < 2:
