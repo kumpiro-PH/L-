@@ -1,6 +1,9 @@
 import csv
 import io
 import os
+import re
+from bs4 import BeautifulSoup
+import requests
 from collections import Counter
 import streamlit as st
 
@@ -73,6 +76,105 @@ def _box_hits(prediction, actual):
     return sum((Counter(prediction) & Counter(actual)).values())
 
 
+THAIORC_LAO_URL = "https://lotto.thaiorc.com/lao/lottery.php"
+
+
+def fetch_thaiorc_lao(url=THAIORC_LAO_URL, timeout=15):
+    """ดึงคู่ (base_6_digit, result) จากหน้าเว็บ ThaiORC"""
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        )
+    }
+    resp = requests.get(url, headers=headers, timeout=timeout)
+    resp.raise_for_status()
+    resp.encoding = resp.apparent_encoding or "utf-8"
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    text = soup.get_text(" ", strip=True)
+
+    # ค้นหาคู่เลขฐาน 6 หลัก ตามด้วยผลรางวัล 4-6 หลัก หรือ WAIT
+    pairs = []
+    seen = set()
+    for m in re.finditer(r"\b(\d{6})\b\s*(?:[:=\-➔|]\s*)?(\d{4,6}|WAIT)\b", text, re.IGNORECASE):
+        base = m.group(1)
+        res = m.group(2).upper()
+        if not valid_base(base):
+            continue
+        if res != "WAIT" and (not res.isdigit() or len(res) < 4):
+            continue
+        key = (base, res)
+        if key not in seen:
+            seen.add(key)
+            pairs.append((base, res))
+    return pairs
+
+
+def sync_history_from_web(current_history, url=THAIORC_LAO_URL):
+    """ผสานข้อมูลจากเว็บเข้ากับประวัติเดิมโดยไม่ทำให้ข้อมูลเก่าหาย"""
+    fetched = fetch_thaiorc_lao(url=url)
+    if not fetched:
+        return current_history, 0
+
+    updated = list(current_history)
+    existing_bases = {b: i for i, (b, _) in enumerate(updated)}
+    added_or_updated = 0
+
+    for base, res in fetched:
+        if base in existing_bases:
+            idx = existing_bases[base]
+            old_res = updated[idx][1]
+            if old_res == "WAIT" and res != "WAIT":
+                updated[idx] = (base, res)
+                added_or_updated += 1
+        else:
+            updated.append((base, res))
+            existing_bases[base] = len(updated) - 1
+            added_or_updated += 1
+
+    if added_or_updated > 0:
+        save_history(updated)
+
+    return updated, added_or_updated
+    if "history" not in st.session_state:
+    st.session_state.history = load_history()
+    st.session_state.auto_synced = False
+
+if not st.session_state.auto_synced:
+    st.session_state.auto_synced = True
+    try:
+        synced_hist, count = sync_history_from_web(st.session_state.history)
+        st.session_state.history = synced_hist
+        st.session_state.last_sync_msg = (
+            f"อัปเดตข้อมูลล่าสุดจากเว็บแล้ว ({count} รายการ)"
+            if count > 0
+            else "ตรวจสอบข้อมูลล่าสุดจากเว็บแล้ว (ไม่มีรายการใหม่)"
+        )
+    except Exception as e:
+        st.session_state.last_sync_msg = f"ดึงข้อมูลอัตโนมัติไม่สำเร็จ: {e}"
+
+col_title, col_sync = st.columns([4, 1])
+with col_title:
+    st.title("🤖 LAO AI Professional")
+    st.caption(VERSION)
+with col_sync:
+    st.write("")
+    if st.button("🔄 ซิงก์ข้อมูลล่าสุด", use_container_width=True):
+        try:
+            synced_hist, count = sync_history_from_web(st.session_state.history)
+            st.session_state.history = synced_hist
+            st.session_state.last_sync_msg = (
+                f"อัปเดตข้อมูลล่าสุดจากเว็บแล้ว ({count} รายการ)"
+                if count > 0
+                else "ตรวจสอบข้อมูลล่าสุดจากเว็บแล้ว (ไม่มีรายการใหม่)"
+            )
+            st.rerun()
+        except Exception as e:
+            st.session_state.last_sync_msg = f"ดึงข้อมูลไม่สำเร็จ: {e}"
+
+if st.session_state.get("last_sync_msg"):
+    st.caption(f"📡 {st.session_state.last_sync_msg}")
 # ============================================================
 # 2. CORE FORMULAS & TOP-DOWN ENGINE
 # ============================================================
